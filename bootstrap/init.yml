@@ -1,0 +1,110 @@
+AWSTemplateFormatVersion: 2010-09-09
+Description: Bootstrap initial resources for Terraform.
+      
+Resources:
+  User:
+    Type: AWS::IAM::User
+    Properties:
+      ManagedPolicyArns: 
+        - arn:aws:iam::aws:policy/PowerUserAccess
+      UserName: DevelopmentUser
+      Tags:
+        - Key: iac
+          Value: "true"
+        - Key: source
+          Value: bootstrap
+        - Key: provisioner
+          Value: cloudformation
+        - Key: temporary
+          Value: "true"
+
+  AccessKey:
+    Type: AWS::IAM::AccessKey
+    Properties:
+      Status: Active
+      UserName: !Ref User
+
+  S3LogsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      BucketName: !Sub "tf-state-logs-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration: 
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: iac
+          Value: "true"
+        - Key: source
+          Value: bootstrap
+        - Key: provisioner
+          Value: cloudformation
+    
+  S3LogsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref S3LogsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: S3AccessLogs
+            Effect: Allow
+            Principal:
+              Service: logging.s3.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub "${S3LogsBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !GetAtt S3Bucket.Arn
+
+  S3Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      BucketName: !Sub "tf-state-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration: 
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      LoggingConfiguration:
+        DestinationBucketName: !Ref S3LogsBucket
+        LogFilePrefix: ""
+      Tags:
+        - Key: iac
+          Value: "true"
+        - Key: source
+          Value: bootstrap
+        - Key: provisioner
+          Value: cloudformation
+
+  AccessKeysSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Access and secret key for Development user.
+      Name: DevelopmentUserAccess
+      SecretString: !Sub |
+        {
+          "AccessKey": "${AccessKey}",
+          "SecretAccessKey": "${AccessKey.SecretAccessKey}"
+        }
+      Tags:
+        - Key: iac
+          Value: "true"
+        - Key: source
+          Value: bootstrap
+        - Key: provisioner
+          Value: cloudformation
+        - Key: temporary
+          Value: "true"
+   
+Outputs:
+  S3BucketName:
+    Value: !Ref S3Bucket
+       
