@@ -1,0 +1,7 @@
+.terragrunt-cache
+.venv
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
